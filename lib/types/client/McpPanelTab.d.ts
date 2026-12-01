@@ -16,7 +16,7 @@ export interface McpPanelTabInjected {
     callTool: (requestJson: string) => Promise<McpTrialResultWire>;
 }
 /** Full component props assembled by the Settings slot renderer. */
-export type McpPanelTabProps = PropsRuntime<'settings.plugins.tab'> & PropsLocale<'settings.mcpPanel'> & InjectFace<McpPanelTabInjected>;
+export type McpPanelTabProps = PropsRuntime<'plugins.tab'> & PropsLocale<'settings.mcpPanel'> & InjectFace<McpPanelTabInjected>;
 /** Render the MCP management console tab. */
 export declare function McpPanelTab({ status, probe, previewPatch, writePatch, callTool, t }: McpPanelTabProps): ReactNode;
 //# sourceMappingURL=McpPanelTab.d.ts.map

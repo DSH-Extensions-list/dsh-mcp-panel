@@ -1,11 +1,5 @@
-# Installed DSH package snapshot
+# Package distribution
 
-This repository preserves the installed **dsh-mcp-panel** package, version **0.6.29**, captured on 2026-10-30. It is a package mirror, including the English customizations present in this installation, where applicable.
+This repository mirrors the published dsh-mcp-panel 0.6.36 distribution. [Upstream repository](https://github.com/PerryLink/dsh-mcp-panel) · [Published archive](https://registry.npmjs.org/dsh-mcp-panel/-/dsh-mcp-panel-0.6.36.tgz)
 
-Upstream project: https://github.com/PerryLink/dsh-mcp-panel
-
-Original authors retain ownership of their work. Existing license and attribution files are retained. Some installed packages contain built JavaScript without the complete development source or build scripts; this snapshot does not claim to be a reproducible source build. See the upstream project for development sources and its current documentation.
-
-`INSTALLED-PACKAGE.json` records SHA-256 hashes for every file copied from the installed package. Additional distribution documentation and license files are not part of that original-file inventory. Package identifiers, dependency versions, executable files, and plugin configuration are unchanged.
-
-Use the archive attached to the `installed-0.6.29` GitHub release when you need this captured package. DSH must meet the package's peer dependency requirements. Publication here does not establish compatibility with other DSH versions or operating systems.
+INSTALLED-PACKAGE.json records the archive integrity and each distributed file’s SHA-256 digest. Earlier release notes describe their named versions.

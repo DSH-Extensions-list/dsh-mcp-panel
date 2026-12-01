@@ -1,7 +1,7 @@
 /**
  * `dsh-mcp-panel`, browser half: mounts the `mcpPanel` Remote contribution,
  * then registers the MCP management console tab into the Plugins settings
- * section (`settings.plugins.tab`, id `mcp`). All data arrives through the
+ * section (`plugins.tab`, id `mcp`). All data arrives through the
  * `remote.mcpPanel` namespace — the tab issues no other RPC and holds no
  * state of its own beyond expansion, the editor/trial forms, and the last
  * loaded snapshot. The current session id (for approval routing) is read
