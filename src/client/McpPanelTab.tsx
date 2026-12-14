@@ -23,8 +23,8 @@ export interface McpPanelTabInjected {
   probe: (serverName: string) => Promise<ProbeStarted>
   /** Render one CRUD operation as its patch fragment (no write). */
   previewPatch: (opJson: string) => Promise<PatchPreview>
-  /** Approval-gated append of one CRUD operation to the profile patch layer. */
-  writePatch: (opJson: string, confirmed: boolean) => Promise<PatchWriteResult>
+  /** Token-bound, consent-gated append of one CRUD operation to the profile patch layer. */
+  writePatch: (opJson: string, token: string) => Promise<PatchWriteResult>
   /** Trial-call one tool through the official pipeline. */
   callTool: (requestJson: string) => Promise<McpTrialResultWire>
 }
@@ -332,13 +332,17 @@ export function McpPanelTab({ status, probe, previewPatch, writePatch, callTool,
                                   className="dmcp-action dmcp-danger"
                                   onClick={() => {
                                     setRemoveError(null)
-                                    void Promise.resolve().then(() => writePatch(
-                                      JSON.stringify({ kind: 'disable', entryId: row.view.entryId, serverName: row.view.serverName }),
-                                      true,
-                                    )).then(
-                                      () => { setRemoveArm(null); reload() },
-                                      (error: unknown) => { setRemoveError(error instanceof Error ? error.message : String(error)) },
-                                    )
+                                    const opJson = JSON.stringify({ kind: 'disable', entryId: row.view.entryId, serverName: row.view.serverName })
+                                    // Removal is still a two-step write: preview mints the
+                                    // one-time token, then the token-bound write requests
+                                    // consent. The old "confirmed: true" flag is gone.
+                                    void Promise.resolve()
+                                      .then(() => previewPatch(opJson))
+                                      .then(preview => writePatch(opJson, preview.token))
+                                      .then(
+                                        () => { setRemoveArm(null); reload() },
+                                        (error: unknown) => { setRemoveError(error instanceof Error ? error.message : String(error)) },
+                                      )
                                   }}
                                 >
                                   {t('confirmWrite')}
@@ -374,7 +378,11 @@ export function McpPanelTab({ status, probe, previewPatch, writePatch, callTool,
                                 placeholder={t('filterTools')}
                                 aria-label={t('filterTools')}
                                 onChange={(event) => {
-                                  setToolQueries(current => ({ ...current, [row.view.serverName]: event.currentTarget.value }))
+                                  // Read the value BEFORE entering the updater:
+                                  // React runs updaters during the next render,
+                                  // after it has cleared currentTarget.
+                                  const value = event.currentTarget.value
+                                  setToolQueries(current => ({ ...current, [row.view.serverName]: value }))
                                 }}
                               />
                               <ul className="dmcp-tools">
@@ -408,7 +416,10 @@ export function McpPanelTab({ status, probe, previewPatch, writePatch, callTool,
                                   placeholder={t('resourceUri')}
                                   aria-label={t('resourceUri')}
                                   onChange={(event) => {
-                                    setResourceUri(current => ({ ...current, [row.view.serverName]: event.currentTarget.value }))
+                                    // Synchronous read: the updater runs after
+                                    // React clears the synthetic event.
+                                    const value = event.currentTarget.value
+                                    setResourceUri(current => ({ ...current, [row.view.serverName]: value }))
                                   }}
                                 />
                                 <button

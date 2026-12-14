@@ -10,8 +10,8 @@ export interface McpPanelTabInjected {
     probe: (serverName: string) => Promise<ProbeStarted>;
     /** Render one CRUD operation as its patch fragment (no write). */
     previewPatch: (opJson: string) => Promise<PatchPreview>;
-    /** Approval-gated append of one CRUD operation to the profile patch layer. */
-    writePatch: (opJson: string, confirmed: boolean) => Promise<PatchWriteResult>;
+    /** Token-bound, consent-gated append of one CRUD operation to the profile patch layer. */
+    writePatch: (opJson: string, token: string) => Promise<PatchWriteResult>;
     /** Trial-call one tool through the official pipeline. */
     callTool: (requestJson: string) => Promise<McpTrialResultWire>;
 }

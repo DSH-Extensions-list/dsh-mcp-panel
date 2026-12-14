@@ -8,7 +8,7 @@
  *
  * Data sources, all read-only:
  * - `ctx.loader` — mcp-client rows (raw config, effective disabled, fiber phase).
- * - `ctx.tools.schemas()` / `ctx.tools.execute()` — registered `mcp__*` tools
+ * - `ctx.tools.getAll()` / `ctx.tools.execute()` — registered `mcp__*` tools
  *   and the official execution pipeline (permission + approval + guards).
  * - the shipped upstream `mcp/status` seam — observed via {@link observe}.
  * - `ctx.jobs` — unowned `mcp-probe` background jobs (panel-only results).
@@ -26,6 +26,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
+import { type ResolvedPatchOp } from './patch.js';
 import { type ProbeTarget } from './probe.js';
 import type { McpServerStatus } from './upstream.js';
 import type { McpCatalogEntryView, McpPanelSnapshot, McpTrialResultWire, PatchPreview, PatchWriteResult, ProbeStarted } from './wire.js';
@@ -34,6 +35,27 @@ declare module '@deepseek-ai/cordis' {
         /** MCP management console snapshot + actions service (this package). */
         mcpPanel: McpPanelService;
     }
+}
+/** Structured audit record emitted immediately before a profile fragment lands. */
+export interface ProfileWriteAudit {
+    /** Stable event tag for host log filters. */
+    readonly event: 'mcp-panel.profile-write';
+    /** ISO timestamp of the append attempt. */
+    readonly at: string;
+    /** Absolute target patch layer. */
+    readonly file: string;
+    /** Absolute pre-write backup. */
+    readonly backupPath: string;
+    /** Operation kind (`add` / `edit` / `disable` / `enable`). */
+    readonly op: ResolvedPatchOp['kind'];
+    /** Target loader entry id. */
+    readonly entryId: string;
+    /** Which consent path authorized this write. */
+    readonly approvalPath: PatchWriteResult['approvalPath'];
+    /** Audit-safe id of the redeemed preview token (never the bearer value). */
+    readonly tokenId: string;
+    /** Session id supplied by the caller, or null. */
+    readonly sessionId: string | null;
 }
 /** Service-level runtime settings; the plugin passes its resolved config in. */
 export interface McpPanelServiceConfig {
@@ -55,6 +77,8 @@ export interface McpPanelServiceConfig {
     trialMaxResultChars: number;
     /** Whether profile-patch writes are allowed at all. */
     writeEnabled: boolean;
+    /** Whether unattended (no running agent) settings-page writes are allowed. */
+    allowUnattendedWrites: boolean;
     /** Whether each write is verified against the loader's re-applied state before success. */
     writeVerifyEnabled: boolean;
     /** Polling budget for write verification in ms. */
@@ -84,6 +108,8 @@ export declare class McpPanelService extends TypertRemoteService {
     private readonly probeStates;
     /** The trial caller with this instance's own callId sequence. */
     private readonly trialCaller;
+    /** Preview tokens minted by this instance (burned once, five-minute TTL). */
+    private readonly writeTokens;
     /** Passive-probe loop guard: one sweep at a time. */
     private passiveRunning;
     /**
@@ -126,30 +152,60 @@ export declare class McpPanelService extends TypertRemoteService {
      * touching any file. Exported by `mcpPanel/previewPatch`; the editor uses
      * it for the copy-to-clipboard path and the confirm review.
      *
+     * The returned fragment is display-safe: values preserved from the existing
+     * row (`keepEnv`/`keepHeaders`) render as `***`, while the token commits to
+     * the RAW fragment the host would append. The token is a two-step integrity
+     * ticket, not human proof — authorization happens in {@link writePatch}.
+     *
      * @param opJson - JSON of the operation (add / edit / disable / enable).
-     * @returns the fragment, the target file, and the operation count.
+     * @returns the redacted fragment, target file, operation count, and token.
      */
     previewPatch(opJson: string): PatchPreview;
     /**
-     * Append one CRUD operation to the profile patch layer, approval-gated.
-     * Order: validate → resolve against loader facts → render → APPROVE →
-     * backup → append. The approval gate:
+     * Append one CRUD operation to the profile patch layer under an explicit
+     * consent gate. Order: kill switch → resolve against loader facts → redeem
+     * the preview token → APPROVE → backup → audit → append → verify (rollback
+     * on failure).
      *
-     * - when the harness approval service exists AND the caller's session has
-     *   a live agent with an open turn, the write asks through
-     *   `ctx.approval.request` — only `allowed-once` proceeds (rejection,
-     *   cancellation, unavailability, and audit failures all fail closed);
-     * - otherwise (settings-page writes happen outside turns) the explicit
-     *   interactive confirmation is the approval channel, and the write
-     *   proceeds only when the client's `confirmed` flag is true;
-     * - `writeEnabled: false` rejects every write up front (kill switch).
+     * The two-step token is NOT consent: `previewPatch` mints it, so any caller
+     * that can preview can also obtain one. It burns on first use, expires after
+     * five minutes, and binds the write to the exact RAW fragment resolved from
+     * the reviewed operation. Actual authorization:
+     *
+     * - `writeEnabled: false` rejects every write up front (default).
+     * - If a running agent is bound to `sessionId`, the write asks through
+     *   `ctx.approval.request` — only `allowed-once` proceeds. The caller's
+     *   claims are irrelevant; a missing approval seam fails closed.
+     * - With no running agent (settings-page writes happen outside a turn),
+     *   `allowUnattendedWrites: true` is required. Enabling it trusts every code
+     *   path that can reach the same settings page with write authority.
+     * - The token is redeemed before the approval prompt and before any file
+     *   mutation, so a refused write cannot replay it.
      *
      * @param opJson - JSON of the operation.
-     * @param confirmed - whether the human reviewed and confirmed in the UI.
+     * @param token - one-time token from `previewPatch` for this exact operation.
      * @param sessionId - optional current session for approval routing.
      * @returns the applied write with audit facts.
      */
-    writePatch(opJson: string, confirmed: boolean, sessionId: string | undefined): Promise<PatchWriteResult>;
+    writePatch(opJson: string, token: string, sessionId: string | undefined): Promise<PatchWriteResult>;
+    /**
+     * Decide whether one write may proceed and which path authorized it.
+     *
+     * @param kind - operation kind (for the approval reason only).
+     * @param sessionId - caller-supplied session id (untrusted routing hint).
+     * @returns the authorizing path.
+     * @throws when no consent channel allows the write.
+     */
+    private authorizeWrite;
+    /** Human text for one token refusal (never echoes the token or its hash). */
+    private tokenErrorMessage;
+    /**
+     * Record one structured audit entry immediately before the fragment lands.
+     * A logging failure propagates and aborts the append (fail closed).
+     *
+     * @param input - write facts (paths, kind, consent path, token id, session).
+     */
+    private auditProfileWrite;
     /**
      * Run one `mcp__*` tool through the OFFICIAL pipeline
      * (`ctx.tools.execute`): pre-execute permission policy, approval asks,

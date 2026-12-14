@@ -8,7 +8,8 @@
  * - the `mcpPanel` Remote service: status snapshot (loader rows + tool
  *   registry + the shipped upstream `mcp/status` seam), plus the console
  *   actions `previewPatch` / `writePatch` (append-only profile-patch CRUD
- *   with approval gate + automatic backups) and `callTool` (a tool trial
+ *   behind a two-step preview token and an explicit consent gate, with
+ *   automatic backups; writes default OFF) and `callTool` (a tool trial
  *   through the OFFICIAL `ctx.tools.execute` pipeline, so permission policy
  *   and approval stay in force);
  * - the `/mcp` command where a command registry exists (status, tools,
@@ -34,15 +35,16 @@ export declare const name = "mcp-panel";
 /** Hard services: the facts the console reads. `commands`/`jobs` are optional children. */
 export declare const inject: string[];
 export { Config, resolveConfig } from './config.js';
-export { McpPanelService } from './service.js';
+export { McpPanelService, type ProfileWriteAudit } from './service.js';
 export { mcpCommand, parseMcpArgs, renderList, renderPatchSuggestion, renderServer, renderTools, renderTrialCall, renderHealth } from './command.js';
 export { groupMcpTools, countServerTools } from './grouping.js';
 export { aggregateServerView, aggregateSnapshot, configViewOf, deriveTarget, serverNameOf } from './aggregate.js';
 export { sanitizeError, sanitizeText, sanitizeUrl } from './sanitize.js';
 export { diagnoseServer, type McpDiagnostic, type McpSuggestionCode, type McpHealthFacts } from './diagnostics.js';
 export { probeEndpoint, probeJob, mcpProbeTool } from './probe.js';
-export { validateServerConfig, mergeServerConfig, renderPatchFragment, resolvePatchOp, nextEntryId, defaultEntryId, yamlScalar, type McpServerConfigInput, type McpPatchOp, type McpPatchResolution, } from './patch.js';
-export { appendPatchFragment } from './write.js';
+export { validateServerConfig, mergeServerConfig, redactPatchOp, renderPatchFragment, resolvePatchOp, nextEntryId, defaultEntryId, yamlScalar, REDACTED_SECRET, type McpServerConfigInput, type McpPatchOp, type McpPatchResolution, } from './patch.js';
+export { appendPatchFragment, type PatchAppendResult, type PatchRestoreResult } from './write.js';
+export { WriteTokenStore, WRITE_TOKEN_TTL_MS, type WriteTokenCheck, type WriteTokenFailureReason, type WriteTokenIssue } from './token.js';
 export { createTrialCaller, validateTrialRequest, RESOURCE_TOOL_NAMES, RESOURCE_TOOL_SET, type McpTrialRequest, type McpTrialResult } from './trial.js';
 export { MCP_STATUS_EVENT, type McpStatusPayload, type McpStatusQuery, type McpServerStatus } from './upstream.js';
 export { DEFAULT_CATALOG, CATALOG_SCHEMA, mergeCatalog, catalogToConfigInput, catalogIssues, catalogOverlayIssues } from './catalog.js';

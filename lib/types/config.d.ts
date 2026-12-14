@@ -32,8 +32,20 @@ export declare const MAX_TRIAL_TIMEOUT_MS = 600000;
 export declare const DEFAULT_TRIAL_MAX_RESULT_CHARS = 60000;
 /** Ceiling on the trial result payload. */
 export declare const MAX_TRIAL_RESULT_CHARS = 500000;
-/** Whether profile-patch writes are allowed at all (kill switch; default true). */
-export declare const DEFAULT_WRITE_ENABLED = true;
+/**
+ * Whether profile-patch writes are allowed at all (kill switch; default
+ * FALSE). A profile patch can add a stdio `command:` that the host spawns on
+ * the next loader pass, so writing is remote code execution by design and
+ * must be opted into explicitly (`writeEnabled: true`).
+ */
+export declare const DEFAULT_WRITE_ENABLED = false;
+/**
+ * Whether a write may proceed with no running agent to approve it (default
+ * false). Settings-page writes happen outside a turn, so they have no
+ * `ctx.approval` channel; enabling this means trusting every code path that
+ * can reach the same settings page with profile-write authority.
+ */
+export declare const DEFAULT_UNATTENDED_WRITES = false;
 /** Default number of `cordis.patch.yml` backups retained per write. */
 export declare const DEFAULT_BACKUP_COUNT = 5;
 /** Ceiling on retained backups. */
@@ -60,8 +72,13 @@ export interface Config {
     trialTimeoutMs?: number;
     /** Cap on the trial result payload in chars (default 60000). */
     trialMaxResultChars?: number;
-    /** Whether profile-patch writes are allowed at all (kill switch). Default true. */
+    /** Whether profile-patch writes are allowed at all (kill switch). Default false. */
     writeEnabled?: boolean;
+    /**
+     * Whether settings-page writes may proceed with no running agent to approve
+     * them (default false). Only consulted after `writeEnabled: true`.
+     */
+    allowUnattendedWrites?: boolean;
     /** Verify each write against the loader's re-applied state before reporting success (default true; issue #27 hardening — a skipped patch must not read as success). */
     writeVerifyEnabled?: boolean;
     /** Polling budget for write verification in ms (default 3000). */
@@ -95,6 +112,8 @@ export interface ResolvedConfig {
     trialMaxResultChars: number;
     /** Whether profile-patch writes are allowed at all. */
     writeEnabled: boolean;
+    /** Whether unattended (no running agent) settings-page writes are allowed. */
+    allowUnattendedWrites: boolean;
     /** Whether each write is verified against the loader before reporting success. */
     writeVerifyEnabled: boolean;
     /** Polling budget for write verification in ms. */

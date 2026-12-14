@@ -83,7 +83,7 @@ export interface McpServerView {
     fiberPhase: McpFiberPhase;
     /** Config-declared policy facts (reconnect budget, fail-fast, tool timeout); `null` = defaults. */
     configuredNote: string | null;
-    /** Registered tools from `ctx.tools.schemas()` under `mcp__<server>__`. */
+    /** Registered tools from `ctx.tools.getAll()` under `mcp__<server>__`. */
     toolCount: number;
     /** The model-visible tools; empty for a server with none registered. */
     tools: readonly McpToolView[];
@@ -184,7 +184,7 @@ export interface McpPanelSnapshot {
         timeoutMs: number;
         maxResultChars: number;
     };
-    /** Whether profile-patch writes are allowed at all (kill switch). */
+    /** Whether profile-patch writes are allowed at all (kill switch; default false). */
     writeEnabled: boolean;
     /** Recommended MCP server directory (built-in + user overlay). */
     catalog: readonly McpCatalogEntryView[];
@@ -349,7 +349,15 @@ export declare const MCP_PANEL_PROBE_DESCRIPTOR: Readonly<{
         column: 1;
     }>;
 }>;
-/** Result of `mcpPanel/previewPatch`: the generated fragment before any write. */
+/**
+ * Result of `mcpPanel/previewPatch`: the generated fragment before any write.
+ *
+ * The fragment is display-safe (preserved raw secret values render as `***`).
+ * `token` is a one-time integrity ticket bound to the canonical RAW fragment,
+ * not proof that a human approved the operation: authorization happens in
+ * `writePatch` through the host approval seam or the explicit unattended-write
+ * opt-in.
+ */
 export interface PatchPreview {
     /** The generated YAML block (append-only operation). */
     fragment: string;
@@ -357,12 +365,18 @@ export interface PatchPreview {
     file: string | null;
     /** Number of operations in the fragment (always 1). */
     ops: number;
+    /** Single-use write token for {@link PatchWriteResult}'s invocation. */
+    token: string;
+    /** Epoch ms after which the token is refused. */
+    tokenExpiresAt: number;
 }
 /** Strict wire schema for {@link PatchPreview}. */
 export declare const PATCH_PREVIEW_SCHEMA: z.ZodObject<{
     fragment: z.ZodString;
     file: z.ZodNullable<z.ZodString>;
     ops: z.ZodNumber;
+    token: z.ZodString;
+    tokenExpiresAt: z.ZodNumber;
 }, z.core.$strip>;
 /** The `mcpPanel/previewPatch` invocation descriptor: render one CRUD op. */
 export declare const MCP_PANEL_PREVIEW_DESCRIPTOR: Readonly<{
@@ -403,7 +417,7 @@ export interface PatchWriteResult {
     /** Absolute timestamped backup created before the append. */
     backupPath: string;
     /** Which approval path authorized the write. */
-    approvalPath: 'harness-approval' | 'interactive-confirmation';
+    approvalPath: 'harness-approval' | 'unattended-write';
     /** Bytes appended. */
     bytes: number;
     /** Operations applied (always 1). */
@@ -415,12 +429,16 @@ export interface PatchWriteResult {
 export declare const PATCH_WRITE_RESULT_SCHEMA: z.ZodObject<{
     file: z.ZodString;
     backupPath: z.ZodString;
-    approvalPath: z.ZodUnion<readonly [z.ZodLiteral<"harness-approval">, z.ZodLiteral<"interactive-confirmation">]>;
+    approvalPath: z.ZodUnion<readonly [z.ZodLiteral<"harness-approval">, z.ZodLiteral<"unattended-write">]>;
     bytes: z.ZodNumber;
     ops: z.ZodNumber;
     note: z.ZodString;
 }, z.core.$strip>;
-/** The `mcpPanel/writePatch` invocation descriptor: approval-gated append. */
+/**
+ * The `mcpPanel/writePatch` invocation descriptor: token-bound, consent-gated
+ * append. The token parameter is required; the server never trusts a
+ * caller-declared confirmation flag.
+ */
 export declare const MCP_PANEL_WRITE_DESCRIPTOR: Readonly<{
     readonly id: 'dsh-mcp-panel#mcpPanel/writePatch';
     readonly service: 'mcpPanel';

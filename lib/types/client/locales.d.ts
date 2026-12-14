@@ -104,9 +104,10 @@ export declare const zh: {
     writeRequiresConfirm: string;
     writeDone: string;
     writeFailed: string;
+    previewStale: string;
     writeDisabled: string;
     approvalHarness: string;
-    approvalInteractive: string;
+    approvalUnattended: string;
     trial: string;
     trialHint: string;
     trialServer: string;
@@ -240,9 +241,10 @@ export declare const en: {
     writeRequiresConfirm: string;
     writeDone: string;
     writeFailed: string;
+    previewStale: string;
     writeDisabled: string;
     approvalHarness: string;
-    approvalInteractive: string;
+    approvalUnattended: string;
     trial: string;
     trialHint: string;
     trialServer: string;

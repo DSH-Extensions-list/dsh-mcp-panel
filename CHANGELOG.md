@@ -1,5 +1,30 @@
 # Changelog
 
+## [Unreleased]
+
+### Tooling
+
+- **One declared host corridor, one version source.** `engines.dsh` is now the single range `>=0.2.2-0 <0.3.0` (was `>=0.2.0-0 <0.4.0-0 || >=0.2.3-0 <0.3.0-0`), and `engines.node` matches the 0.2.3-alpha.4 host floor (`^24.22.3 || >=26.13.1`). The compat workflow installs the tarball into a scratch profile on both tested lines — `0.2.2-rc.5` (npm latest) and `0.2.3-alpha.4` (npm alpha) — with Node 24. `scripts/check-version-sync.mjs` (`pnpm run check:version`) fails when a README's current version or `dshWorkshop.compatibility.dshVersions` drifts from `package.json`, and `scripts/check-published.mjs` (`pnpm run check:published`, advisory) compares the repository version with the npm `latest` tag. `peerDependencies` ranges are left as-is; the host reads `engines.dsh` alone.
+
+### Security
+
+- **Profile writes are now off by default (P0).** `writeEnabled` defaults to `false`: a generated profile patch can add a stdio `command` that the host spawns, so writing a profile is remote code execution by design. Enable it explicitly with `writeEnabled: true`.
+- **Unattended settings-page writes require a second explicit opt-in (P0).** New `allowUnattendedWrites` (default `false`). With a running agent a write must go through `ctx.approval.request` and only `allowed-once` proceeds; the caller-declared `confirmed` flag is gone. With no running agent (settings-page writes happen outside a turn) writes fail closed unless `allowUnattendedWrites: true` — which trusts every code path that can reach the same settings page.
+- **Two-step, single-use write tokens (P0).** `previewPatch` now returns a token bound to the canonical RAW fragment (5-minute TTL, single use, burned before the approval prompt and before any file mutation). `writePatch(opJson, token, sessionId)` requires it. The token forces an auditable two-step handshake and binds preview to write; it does **not** prove human confirmation and is documented as such.
+- **Structured audit before the append.** Each write logs `mcp-panel.profile-write` through `ctx.logger` with the file, backup path, operation kind, entry id, approval path, token id, ISO timestamp, and session id. A logging failure aborts the append.
+- **Previews no longer leak preserved secrets (P1).** Values carried over from the existing row through `keepEnv`/`keepHeaders` render as `***` in the preview response, and a preserved credential-bearing URL renders in its sanitized form; the write path still merges the raw values host-side. Regression tests assert the raw fixture values never appear in a preview.
+- **Failed verification rolls the append back (P1).** When the loader does not re-apply a written fragment within `writeVerifyTimeoutMs`, the console restores this write's timestamped backup (or removes a file it created) and reports the rollback result in the error, instead of leaving the fragment on disk.
+
+### Changed
+
+- **Breaking for Remote callers:** the `mcpPanel/writePatch` second parameter is now `token: string` (was `confirmed: boolean`), and `PatchWriteResult.approvalPath` is `'harness-approval' | 'unattended-write'` (was `'harness-approval' | 'interactive-confirmation'`).
+- The README security/permission sections in all five languages document the write-path trust model, both switches, and the token's limits.
+
+### Fixed
+
+- **The settings tab follows both host slot lines (#67).** The tab registers into `settings.plugins.tab` when the host declares it (current Desktop line) and falls back to `plugins.tab` (0.2.2/0.2.3 Plugin Manager page). A host that declares neither is watched through `slots.inject`, registers exactly one tab, and swaps a legacy registration for the settings slot as soon as it appears.
+- **Controlled inputs keep their value (#62/#64).** The tool filter, resource URI, and env/header row editors capture the input value synchronously before the React state updater runs, so a cleared `event.currentTarget` no longer throws or drops keystrokes.
+
 ## [0.6.31] - 2026-11-05
 
 ### Changed
@@ -73,8 +98,9 @@ All notable changes to this project are documented in this file.
 
 - Correct the release date in the previous section, which was stamped with the literal string `undefined` by the release stamper. No content or behaviour change; the version is bumped only because npm will not republish an existing version.
 
+## [0.6.37] - 2026-12-05
 
-## [Unreleased]
+- Compatibility: declare DeepSeek Harness 0.2.3-alpha.4 support (>=0.2.3-0 <0.3.0-0 in engines.dsh and every @deepseek-ai/dsh-* peer range) and refresh README verification stamps.
 
 ## [0.6.36] - 2026-11-24
 

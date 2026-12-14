@@ -14,6 +14,10 @@
  * - configured `env`/`headers` VALUES never enter a snapshot: the editor sees
  *   keys only, and `keepEnv`/`keepHeaders` lists make "unchanged" explicit —
  *   the host re-merges raw values from the row it already owns.
+ * - a PREVIEW must not hand those raw values back to the browser: preserved
+ *   env/header entries render as {@link REDACTED_SECRET}, a preserved
+ *   credential-bearing URL renders in its sanitized form, and the token-bound
+ *   write still emits the host-side raw values.
  * - generated fragments carry plain string values only: no `!!js` expression
  *   is ever synthesized (users hand-edit those afterwards if they want one).
  * - every config is validated against the official client's schema face
@@ -74,6 +78,17 @@ export type McpPatchOp = {
     readonly kind: 'enable';
     readonly entryId: string;
 };
+/** Placeholder emitted for values preserved from the existing row in a preview. */
+export declare const REDACTED_SECRET = "***";
+/** Raw values carried over from the existing row (never previewed raw). */
+export interface PreservedValues {
+    /** env keys whose raw value is merged in host-side. */
+    readonly envKeys: readonly string[];
+    /** header keys whose raw value is merged in host-side. */
+    readonly headerKeys: readonly string[];
+    /** Whether the raw URL was merged in host-side (display it sanitized). */
+    readonly url: boolean;
+}
 /** One validation error, code + human text (client localizes the code). */
 export interface McpConfigIssue {
     /** Stable error code (locale keys derive from it). */
@@ -126,6 +141,8 @@ export type ResolvedPatchOp = {
     readonly kind: 'edit';
     readonly entryId: string;
     readonly rowConfig: Record<string, unknown>;
+    /** Keys whose value came from the raw row instead of the editor. */
+    readonly preserved: PreservedValues;
 } | {
     readonly kind: 'disable';
     readonly entryId: string;
@@ -151,6 +168,15 @@ export type McpPatchResolution = {
  * @returns the resolved op, or validation issues.
  */
 export declare function resolvePatchOp(op: unknown, rawFor: ReadonlyMap<string, unknown>, viewFor: ReadonlyMap<string, McpServerConfigView>, existingIds: ReadonlySet<string>): McpPatchResolution;
+/**
+ * Copy one resolved operation with preserved raw secret values masked. Used
+ * ONLY for preview rendering: the write path re-renders the unmasked op and
+ * appends the real values host-side.
+ *
+ * @param op - the resolved (raw) operation.
+ * @returns the display-safe operation (same kind and ids).
+ */
+export declare function redactPatchOp(op: ResolvedPatchOp): ResolvedPatchOp;
 /** A one-line comment stamp marking a console-generated operation block. */
 export declare function patchComment(op: ResolvedPatchOp, now?: Date): string;
 /**

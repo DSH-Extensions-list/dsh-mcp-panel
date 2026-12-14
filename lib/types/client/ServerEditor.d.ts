@@ -5,7 +5,7 @@ import type { McpServerConfigView, PatchPreview, PatchWriteResult } from '../wir
 /** Editor callbacks supplied by the tab. */
 export interface ServerEditorActions {
     previewPatch: (opJson: string) => Promise<PatchPreview>;
-    writePatch: (opJson: string, confirmed: boolean) => Promise<PatchWriteResult>;
+    writePatch: (opJson: string, token: string) => Promise<PatchWriteResult>;
 }
 /** Editor props: an existing row's sanitized view, or null for add mode. */
 export interface ServerEditorProps {
